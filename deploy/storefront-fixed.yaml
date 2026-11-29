@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storefront
+  namespace: shop
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: storefront }
+  template:
+    metadata:
+      labels: { app: storefront, tier: shop }
+    spec:
+      nodeSelector: { role: app }
+      containers:
+        - name: shop
+          image: shop:lab
+          imagePullPolicy: Never
+          env:
+            - { name: ROLE, value: "storefront" }
+            - { name: MAX_INFLIGHT, value: "6" }
+            - { name: PRICING_TIMEOUT, value: "500ms" }
+            - { name: WORK_TIME, value: "150ms" }
+            - { name: STARTUP_DELAY, value: "20s" }
+            - { name: LIVEZ_BEHIND_LIMITER, value: "true" }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+          # The startup probe covers the warm-up, so liveness needs no initial delay.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 1
+            failureThreshold: 40
+          # Liveness asks one question: is the process alive? /healthz never waits for a worker slot.
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 50m, memory: 16Mi }
+            limits: { memory: 128Mi }
